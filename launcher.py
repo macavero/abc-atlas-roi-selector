@@ -26,16 +26,27 @@ running_processes = []
 # Run Voilà internally
 # --------------------------------------------------
 
+
 def run_voila(notebook_path):
     """
     Run Voilà instead of opening the launcher GUI.
     """
-
+    import mimetypes
     from voila.app import Voila
+
+    # Fix incorrect JavaScript MIME types on Windows
+    mimetypes.init()
+    mimetypes.add_type("text/javascript", ".js")
+    mimetypes.add_type("text/javascript", ".mjs")
+
+    # Diagnostic information
+    print("Python:", sys.executable, flush=True)
+    print("JavaScript MIME:", mimetypes.guess_type("test.js"), flush=True)
 
     sys.argv = [
         "voila",
         str(notebook_path),
+        "--port=8870",
     ]
 
     Voila.launch_instance()
