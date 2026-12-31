@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 from PyInstaller.utils.hooks import (
     collect_all,
@@ -18,6 +19,18 @@ datas = [
     (str(ROOT / "assets"), "assets"),
     (str(ROOT / "plans"), "plans"),
 ]
+
+# Include Jupyter frontend extensions
+jupyter_share = Path(sys.prefix) / "share" / "jupyter"
+
+for folder in ("labextensions", "nbextensions", "voila", "nbconvert"):
+
+    directory = jupyter_share / folder
+
+    if directory.is_dir():
+        datas.append(
+            (str(directory), f"share/jupyter/{folder}")
+        )
 
 # Include custom masks if they already exist,
 # but DO NOT package the large ABC Atlas cache.
@@ -47,7 +60,9 @@ for package in [
     "nbformat",
     "ipywidgets",
     "ipympl",
+    "matplotlib_inline",
     "rfc3987_syntax",
+    "ccf_roi_selector",
 ]:
 
     package_datas, package_binaries, package_hiddenimports = collect_all(
@@ -72,6 +87,10 @@ datas += collect_data_files(
 
 datas += copy_metadata(
     "jupyter_client"
+)
+
+datas += copy_metadata(
+    "matplotlib-inline"
 )
 
 entrypoint_datas, entrypoint_hiddenimports = collect_entry_point(
@@ -125,7 +144,7 @@ exe = EXE(
 
     exclude_binaries=True,
 
-    name="ABC-Atlas-ROI-Selector",
+    name="CCF-ROI-Selector",
 
     debug=False,
 
@@ -154,5 +173,5 @@ coll = COLLECT(
 
     upx_exclude=[],
 
-    name="ABC-Atlas-ROI-Selector",
+    name="CCF-ROI-Selector",
 )
