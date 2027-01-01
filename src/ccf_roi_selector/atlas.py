@@ -1,31 +1,55 @@
-from pathlib import Path
+import sys
+from contextlib import redirect_stderr, nullcontext
 
 import SimpleITK as sitk
 
 from abc_atlas_access.abc_atlas_cache.abc_project_cache import AbcProjectCache
 
+from ccf_roi_selector.paths import (
+    get_bundled_root,
+    get_user_data_root,
+)
+
 
 def load_atlas():
-    # Find the root of the repository
-    repo_root = Path(__file__).resolve().parents[2]
 
-    # ABC Atlas cache location
-    cache_dir = repo_root / "data" / "abc_atlas"
+    # Select the cache location
+    if getattr(sys, "frozen", False):
+        data_root = get_user_data_root()
+    else:
+        data_root = get_bundled_root()
+
+    cache_dir = data_root / "data" / "abc_atlas"
     cache_dir.mkdir(parents=True, exist_ok=True)
 
-    # Connect to ABC Atlas cache
-    abc_cache = AbcProjectCache.from_cache_dir(cache_dir)
+    # Redirect download progress to the application log
+    # instead of displaying it in Voilà.
+    if getattr(sys, "frozen", False) and sys.__stderr__ is not None:
+        progress_output = redirect_stderr(sys.__stderr__)
+    else:
+        progress_output = nullcontext()
 
-    # Get CCF files
-    template_file = abc_cache.get_file_path(
-        directory="Allen-CCF-2020",
-        file_name="average_template_25"
-    )
+    with progress_output:
 
-    annotation_file = abc_cache.get_file_path(
-        directory="Allen-CCF-2020",
-        file_name="annotation_25"
-    )
+        # Connect to ABC Atlas cache
+        abc_cache = AbcProjectCache.from_cache_dir(cache_dir)
+
+        # Get CCF files
+        template_file = abc_cache.get_file_path(
+            directory="Allen-CCF-2020",
+            file_name="average_template_25"
+        )
+
+        annotation_file = abc_cache.get_file_path(
+            directory="Allen-CCF-2020",
+            file_name="annotation_25"
+        )
+
+        # Load parcellation metadata
+        parcellation_annotation = abc_cache.get_metadata_dataframe(
+            directory="Allen-CCF-2020",
+            file_name="parcellation_to_parcellation_term_membership"
+        )
 
     # Read images
     template_image = sitk.ReadImage(template_file)
@@ -34,11 +58,5 @@ def load_atlas():
     # Convert to NumPy arrays
     template = sitk.GetArrayFromImage(template_image)
     annotation = sitk.GetArrayFromImage(annotation_image)
-
-    # Load parcellation metadata
-    parcellation_annotation = abc_cache.get_metadata_dataframe(
-        directory="Allen-CCF-2020",
-        file_name="parcellation_to_parcellation_term_membership"
-    )
 
     return template, annotation, parcellation_annotation
