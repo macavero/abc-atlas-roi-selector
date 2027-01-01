@@ -456,4 +456,70 @@ footer.bind(
     )
 )
 
+def close_launcher():
+
+    active_processes = [
+        process
+        for process in running_processes
+        if process.poll() is None
+    ]
+
+    if active_processes:
+
+        confirm = messagebox.askyesno(
+            "Exit CCF ROI Selector",
+            "All open ROI tools will be closed.\n"
+            "Unsaved changes may be lost.\n\n"
+            "Do you want to continue?"
+        )
+
+        if not confirm:
+            return
+
+    failed = []
+
+    for process in active_processes:
+
+        try:
+
+            if os.name == "nt":
+
+                result = subprocess.run(
+                    [
+                        "taskkill",
+                        "/PID",
+                        str(process.pid),
+                        "/T",
+                        "/F"
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=subprocess.CREATE_NO_WINDOW,
+                    timeout=10
+                )
+
+                if result.returncode != 0 and process.poll() is None:
+                    failed.append(process.pid)
+
+            else:
+                process.terminate()
+
+        except (OSError, subprocess.TimeoutExpired) as error:
+
+            print(f"Error closing process: {error}")
+            failed.append(process.pid)
+
+    if failed:
+
+        messagebox.showwarning(
+            "Shutdown incomplete",
+            "Some processes could not be closed. Please try again."
+        )
+
+        return
+
+    root.destroy()
+
+root.protocol("WM_DELETE_WINDOW", close_launcher)
+
 root.mainloop()
