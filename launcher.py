@@ -1,13 +1,61 @@
-from pathlib import Path
-import subprocess
+import os
 import sys
-import tkinter as tk
-from tkinter import (
-    ttk,
-    filedialog,
-    messagebox,
-)
+from pathlib import Path
 
+# --------------------------------------------------
+# Logs
+# --------------------------------------------------
+
+if (
+    getattr(sys, "frozen", False)
+    or sys.stdout is None
+    or sys.stderr is None
+):
+
+    log_dir = (
+        Path(os.environ.get("LOCALAPPDATA", str(Path.home())))
+        / "ABC-Atlas-ROI-Selector"
+        / "logs"
+    )
+
+    log_dir.mkdir(parents=True, exist_ok=True)
+
+    log_file = open(
+        log_dir / f"launcher-{os.getpid()}.log",
+        "a",
+        encoding="utf-8",
+        buffering=1
+    )
+
+    sys.stdout = log_file
+    sys.stderr = log_file
+
+    sys.__stdout__ = log_file
+    sys.__stderr__ = log_file
+
+    sys.stdin = open(os.devnull, "r")
+    sys.__stdin__ = sys.stdin
+
+# --------------------------------------------------
+# Run Jupyter kernel internally
+# --------------------------------------------------
+
+print("Startup arguments:", sys.argv, flush=True)
+
+if getattr(sys, "frozen", False):
+
+    if sys.argv[1:3] == ["-m", "ipykernel_launcher"]:
+
+        from ipykernel.kernelapp import IPKernelApp
+
+        IPKernelApp.launch_instance(argv=sys.argv[3:])
+
+        sys.exit(0)
+
+# Other imports
+import subprocess
+import tkinter as tk
+from tkinter import ttk, filedialog, messagebox
 import webbrowser
 from datetime import datetime
 
@@ -16,10 +64,76 @@ from ccf_roi_selector.sharing import (
     import_user_data,
 )
 
+
 REPO_ROOT = Path(__file__).resolve().parent
 NOTEBOOKS_DIR = REPO_ROOT / "notebooks"
 
 running_processes = []
+
+
+# --------------------------------------------------
+# Add kernel
+# --------------------------------------------------
+
+def configure_embedded_kernel(notebook_path):
+
+    import json
+    import tempfile
+
+    kernel_temp = tempfile.TemporaryDirectory(
+        prefix="ccf-roi-kernel-"
+    )
+
+    metadata = json.loads(
+        Path(notebook_path).read_text(encoding="utf-8-sig")
+    ).get("metadata", {})
+
+    kernel_name = (
+        metadata.get("kernelspec", {}).get("name")
+        or "python3"
+    )
+
+    kernel_dir = (
+        Path(kernel_temp.name)
+        / "kernels"
+        / kernel_name
+    )
+
+    kernel_dir.mkdir(parents=True, exist_ok=True)
+
+    kernel_spec = {
+        "argv": [
+            sys.executable,
+            "-m",
+            "ipykernel_launcher",
+            "-f",
+            "{connection_file}"
+        ],
+        "display_name": "CCF ROI Selector",
+        "language": "python",
+        "interrupt_mode": "message"
+    }
+
+    (kernel_dir / "kernel.json").write_text(
+        json.dumps(kernel_spec, indent=4),
+        encoding="utf-8"
+    )
+
+    jupyter_paths = [
+        kernel_temp.name,
+        str(REPO_ROOT / "share" / "jupyter")
+    ]
+
+    previous_path = os.environ.get("JUPYTER_PATH")
+
+    if previous_path:
+        jupyter_paths.append(previous_path)
+
+    os.environ["JUPYTER_PATH"] = os.pathsep.join(
+        jupyter_paths
+    )
+
+    return kernel_temp
 
 
 # --------------------------------------------------
@@ -31,6 +145,11 @@ def run_voila(notebook_path):
     """
     Run Voilà instead of opening the launcher GUI.
     """
+    kernel_temp = None
+
+    if getattr(sys, "frozen", False):
+        kernel_temp = configure_embedded_kernel(notebook_path)
+
     import mimetypes
     from voila.app import Voila
 
@@ -49,7 +168,12 @@ def run_voila(notebook_path):
         "--port=8870",
     ]
 
-    Voila.launch_instance()
+    try:
+        Voila.launch_instance()
+
+    finally:
+        if kernel_temp is not None:
+            kernel_temp.cleanup()
 
 
 # --------------------------------------------------
@@ -200,41 +324,58 @@ def import_data():
         )
 
 
+from PIL import Image, ImageTk, ImageOps
+
 root = tk.Tk()
 
-root.title(
-    "ABC Atlas ROI Selector"
+root.title("CCF ROI Selector")
+root.geometry("440x540")
+root.resizable(False, False)
+
+# --------------------------------------------------
+# Application logo
+# --------------------------------------------------
+
+icon_path = REPO_ROOT / "assets" / "ico_selector.ico"
+
+# Window icon
+root.iconbitmap(str(icon_path))
+
+# Logo
+logo_path = REPO_ROOT / "assets" / "logo_selector.png"
+
+with Image.open(logo_path) as image:
+    logo_image = ImageOps.contain(
+        image.convert("RGBA"),
+        (140, 140),
+        method=Image.Resampling.LANCZOS
+    )
+logo_photo = ImageTk.PhotoImage(logo_image, master=root)
+
+logo_label = ttk.Label(
+    root,
+    image=logo_photo
 )
 
-root.geometry(
-    "420x380"
-)
+logo_label.image = logo_photo
+logo_label.pack(pady=(22, 8))
 
-root.resizable(
-    False,
-    False
-)
-
-
+# Application title
 title = ttk.Label(
     root,
-    text="ABC Atlas ROI Selector",
-    font=("Segoe UI", 18, "bold"),
+    text="CCF ROI Selector",
+    font=("Segoe UI", 20, "bold")
 )
 
-title.pack(
-    pady=(30, 10)
-)
-
+title.pack(pady=(5, 5))
 
 subtitle = ttk.Label(
     root,
-    text="Select a tool to open",
+    text="Allen Mouse Brain Atlas",
+    font=("Segoe UI", 10)
 )
 
-subtitle.pack(
-    pady=(0, 20)
-)
+subtitle.pack(pady=(0, 20))
 
 
 roi_button = ttk.Button(
