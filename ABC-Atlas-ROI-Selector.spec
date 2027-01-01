@@ -17,7 +17,6 @@ datas = [
     (str(ROOT / "notebooks"), "notebooks"),
     (str(ROOT / "config"), "config"),
     (str(ROOT / "assets"), "assets"),
-    (str(ROOT / "plans"), "plans"),
 ]
 
 # Include Jupyter frontend extensions
